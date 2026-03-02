@@ -2,3 +2,4 @@ study/
 .env
 __pycache__/
 output/
+nai_presets.json
