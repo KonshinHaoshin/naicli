@@ -180,6 +180,11 @@ def main():
         help="失败重试次数",
     )
     parser.add_argument(
+        "--no-stream",
+        action="store_true",
+        help="使用非流式接口 /ai/generate-image（ZIP）；默认使用 /ai/generate-image-stream（SSE）",
+    )
+    parser.add_argument(
         "-q", "--quiet",
         action="store_true",
         help="少输出日志",
@@ -311,6 +316,7 @@ def main():
             model=args.model,
             timeout=args.timeout,
             retry=args.retry,
+            use_stream=not args.no_stream,
         )
         output_path.write_bytes(png_bytes)
         return output_path, seed_used
@@ -356,7 +362,7 @@ def main():
                 out, seed_used = run_one(token, positive, negative=negative)
                 if not args.quiet:
                     print(f"[NAI CLI] 已保存: {out.absolute()}")
-                    print(f"[NAI CLI] 本次 seed: {seed_used} ")
+                    print(f"[NAI CLI] 本次 seed: {seed_used} | 接口: {'非流式 (ZIP)' if args.no_stream else '流式 (stream)'}")
             except Exception as e:
                 print(f"[NAI CLI] 生成失败: {e}", file=sys.stderr)
         if not args.quiet:
@@ -391,7 +397,7 @@ def main():
         sys.exit(1)
     if not args.quiet:
         print(f"[NAI CLI] 已保存: {out.absolute()}")
-        print(f"[NAI CLI] 本次 seed: {seed_used} ")
+        print(f"[NAI CLI] 本次 seed: {seed_used} | 接口: {'非流式 (ZIP)' if args.no_stream else '流式 (stream)'}")
 
 
 if __name__ == "__main__":

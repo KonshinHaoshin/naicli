@@ -2,6 +2,7 @@
 from hashlib import blake2b
 import base64
 import io
+import json
 import os
 import random
 import zipfile
@@ -155,6 +156,37 @@ def build_txt2img_params(
     return params
 
 
+def _parse_sse_image_stream(response) -> bytes | None:
+    """解析 SSE 流，从 data 行中提取最终 PNG（base64 或 JSON 内 image/data 字段）。"""
+    png_magic = b"\x89PNG"
+    last_png = None
+    buf = b""
+    for line in response.iter_lines(decode_unicode=True):
+        if line is None:
+            continue
+        if line.startswith("data:"):
+            payload = line[5:].strip()
+            if not payload:
+                continue
+            try:
+                raw = base64.b64decode(payload, validate=True)
+                if raw[:4] == png_magic:
+                    last_png = raw
+                continue
+            except Exception:
+                pass
+            try:
+                obj = json.loads(payload)
+                b64 = obj.get("image") or obj.get("data") or obj.get("content")
+                if isinstance(b64, str):
+                    raw = base64.b64decode(b64, validate=True)
+                    if raw[:4] == png_magic:
+                        last_png = raw
+            except Exception:
+                pass
+    return last_png
+
+
 def post_generate_image(
     access_token: str,
     prompt: str,
@@ -163,8 +195,10 @@ def post_generate_image(
     parameters: dict,
     timeout: int = 120,
     retry: int = 3,
+    *,
+    use_stream: bool = True,
 ) -> bytes:
-    """调用 NAI 生成接口，返回 ZIP 二进制。"""
+    """调用 NAI 生成接口。use_stream=True 时用 /ai/generate-image-stream（SSE），否则用 /ai/generate-image（ZIP）。"""
     data = {"input": prompt, "model": model, "action": action, "parameters": parameters}
     req = requests
     if retry > 1:
@@ -177,13 +211,20 @@ def post_generate_image(
         session = requests.Session()
         session.mount("https://", HTTPAdapter(max_retries=retries))
         req = session
+    url = f"{BASE_URL}/ai/generate-image-stream" if use_stream else f"{BASE_URL}/ai/generate-image"
     r = req.post(
-        f"{BASE_URL}/ai/generate-image",
+        url,
         json=data,
         headers={"Authorization": f"Bearer {access_token}"},
         timeout=timeout,
+        stream=use_stream,
     )
     r.raise_for_status()
+    if use_stream:
+        png_bytes = _parse_sse_image_stream(r)
+        if png_bytes is None:
+            raise ValueError("流式响应中未解析到 PNG，请改用非流式接口或检查 API 返回格式")
+        return png_bytes
     return r.content
 
 
@@ -207,8 +248,9 @@ def generate_txt2img(
     model: str = "nai-diffusion-4-5-curated",
     timeout: int = 120,
     retry: int = 3,
+    use_stream: bool = True,
 ) -> tuple[bytes, int]:
-    """文生图：返回 (PNG 图片二进制, 实际使用的 seed)。"""
+    """文生图：返回 (PNG 图片二进制, 实际使用的 seed)。use_stream=True 使用 /ai/generate-image-stream（SSE）。"""
     params = build_txt2img_params(
         positive=positive,
         negative=negative,
@@ -227,8 +269,13 @@ def generate_txt2img(
         limit_opus_free=limit_opus_free,
         model=model,
     )
-    zipped = post_generate_image(access_token, positive, model, "generate", params, timeout, retry)
-    with zipfile.ZipFile(io.BytesIO(zipped)) as zf:
-        name = zf.infolist()[0].filename
-        png_bytes = zf.read(name)
+    body = post_generate_image(
+        access_token, positive, model, "generate", params, timeout, retry, use_stream=use_stream
+    )
+    if body[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(body)) as zf:
+            name = zf.infolist()[0].filename
+            png_bytes = zf.read(name)
+    else:
+        png_bytes = body
     return png_bytes, params["seed"]
