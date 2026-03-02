@@ -37,23 +37,26 @@ python nai_cli.py --help
 
 ## 预设（正向 / 负面）
 
-预设保存在项目根目录的 `nai_presets.json`，可为正向或负面提示词命名，生成时按名称选用。
+预设保存在项目根目录的 `nai_presets.json`，**只在用户输入前自动加一段前缀**，不会替换输入。
+
+例如：设置正向预设为 `cute`，在 CLI 里输入 `1girl, smile`，实际发送的正向提示词为 `cute, 1girl, smile`。
 
 ```bash
 # 列出已有预设
 python nai_cli.py --list-presets
 
-# 添加正向预设（名称 + 内容）
-python nai_cli.py --add-preset-positive anime "1girl, best quality, very aesthetic"
+# 添加正向预设（名称 + 前缀内容）
+python nai_cli.py --add-preset-positive cute "cute"
 
 # 添加负面预设
-python nai_cli.py --add-preset-negative default "lowres, bad anatomy, blurry"
+python nai_cli.py --add-preset-negative safe "lowres, bad anatomy"
 
-# 单次生成时使用预设（替代命令行提示词）
-python nai_cli.py --preset-positive anime --preset-negative default -o out.png
+# 单次生成：提示词前会自动加预设
+python nai_cli.py "1girl, smile" --preset-positive cute --preset-negative safe -o out.png
+# 实际正向: cute, 1girl, smile  实际负面: safe 预设内容 + -n 指定内容（如 lowres）
 
-# 交互模式下使用预设：每轮默认使用该预设，可直接回车采用或输入新内容
-python nai_cli.py -i --preset-positive anime --preset-negative default
+# 交互模式：每轮输入的内容前都会自动加预设
+python nai_cli.py -i --preset-positive cute --preset-negative safe
 ```
 
 ## 常用参数

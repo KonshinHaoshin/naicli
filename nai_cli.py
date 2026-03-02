@@ -261,6 +261,17 @@ def main():
             sys.exit(1)
         effective_negative_preset = presets["negative"][args.preset_negative]
 
+    def with_preset_prefix(preset_text, user_text, default_when_empty=""):
+        """预设仅作为前缀拼接：实际发送 = preset + ',' + 用户输入；用户为空时用 default_when_empty（负面默认 lowres）。"""
+        if not preset_text:
+            return (user_text or default_when_empty).strip() if user_text is not None else default_when_empty
+        parts = [preset_text]
+        if user_text and user_text.strip():
+            parts.append(user_text.strip())
+        elif default_when_empty:
+            parts.append(default_when_empty)
+        return ", ".join(parts)
+
     def next_output_path():
         out_dir = Path("output")
         out_dir.mkdir(exist_ok=True)
@@ -313,35 +324,32 @@ def main():
         except RuntimeError as e:
             print(f"[NAI CLI] 认证失败: {e}", file=sys.stderr)
             sys.exit(1)
-        default_positive = effective_positive_preset or ""
-        default_negative = effective_negative_preset or "lowres"
         if not args.quiet:
             print(f"[NAI CLI] 交互模式 | 模型: {args.model} | 尺寸: {args.width}x{args.height} | 步数: {args.steps}")
-            if default_positive or default_negative:
-                print("当前预设: 正向=" + (args.preset_positive or "无") + ", 负面=" + (args.preset_negative or "无"))
-            print("先输入正向提示词，再输入负面提示词；正向为空或输入 q/quit/exit 退出。直接回车可使用预设默认。")
+            if effective_positive_preset or effective_negative_preset:
+                print("预设（将自动加在输入前）: 正向=" + (args.preset_positive or "无") + ", 负面=" + (args.preset_negative or "无"))
+            print("先输入正向提示词，再输入负面提示词；正向为空或输入 q/quit/exit 退出。")
         while True:
             prompt_positive = "正向提示词"
-            if default_positive:
-                prompt_positive += f" (默认: {default_positive[:50]}{'...' if len(default_positive) > 50 else ''})"
+            if effective_positive_preset:
+                prompt_positive += f" (前加: {effective_positive_preset[:40]}{'...' if len(effective_positive_preset) > 40 else ''})"
             try:
-                positive = input(f"{prompt_positive}> ").strip()
+                positive_input = input(f"{prompt_positive}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 break
-            if positive.lower() in ("q", "quit", "exit"):
+            if positive_input.lower() in ("q", "quit", "exit"):
                 break
-            if not positive:
-                if default_positive:
-                    positive = default_positive
-                else:
-                    break
+            if not positive_input and not effective_positive_preset:
+                break
+            positive = with_preset_prefix(effective_positive_preset, positive_input, "")
             prompt_negative = "负面提示词"
-            if default_negative:
-                prompt_negative += f" (默认: {default_negative[:50]}{'...' if len(default_negative) > 50 else ''})"
+            if effective_negative_preset:
+                prompt_negative += f" (前加: {effective_negative_preset[:40]}{'...' if len(effective_negative_preset) > 40 else ''})"
             try:
-                negative = input(f"{prompt_negative}> ").strip() or default_negative or "lowres"
+                negative_input = input(f"{prompt_negative}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 break
+            negative = with_preset_prefix(effective_negative_preset, negative_input, "lowres")
             if not args.quiet:
                 print(f"[NAI CLI] 生成中...")
             try:
@@ -354,19 +362,16 @@ def main():
             print("[NAI CLI] 已退出交互。")
         return
 
-    # 单次生成
-    if effective_positive_preset is not None:
-        positive = effective_positive_preset
-    else:
-        positive = args.prompt.strip()
-        if not positive:
-            if sys.stdin.isatty():
-                parser.error("请提供 prompt、使用 --preset-positive NAME、使用 -i 进入交互模式，或通过管道传入")
-            positive = sys.stdin.read().strip()
-        if not positive:
-            parser.error("prompt 为空")
-
-    negative_for_run = effective_negative_preset if effective_negative_preset is not None else None
+    # 单次生成：预设仅作为前缀，与用户输入拼接
+    prompt = args.prompt.strip()
+    if not prompt:
+        if sys.stdin.isatty():
+            parser.error("请提供 prompt、使用 -i 进入交互模式，或通过管道传入")
+        prompt = sys.stdin.read().strip()
+    if not prompt and not effective_positive_preset:
+        parser.error("prompt 为空且未设置正向预设")
+    positive = with_preset_prefix(effective_positive_preset, prompt or None, "")
+    negative_for_run = with_preset_prefix(effective_negative_preset, args.negative, "lowres")
 
     if not args.quiet:
         print("[NAI CLI] 正在获取 Token...")
