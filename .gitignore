@@ -1,0 +1,4 @@
+study/
+.env
+__pycache__/
+output/
