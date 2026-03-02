@@ -35,6 +35,27 @@ python nai_cli.py --help
 不指定 `-o` 时，图片会保存到 `output/nai_00001.png`、`nai_00002.png` ……  
 默认模型为 **nai-diffusion-4-5-curated**，可用 `-m` 切换。
 
+## 预设（正向 / 负面）
+
+预设保存在项目根目录的 `nai_presets.json`，可为正向或负面提示词命名，生成时按名称选用。
+
+```bash
+# 列出已有预设
+python nai_cli.py --list-presets
+
+# 添加正向预设（名称 + 内容）
+python nai_cli.py --add-preset-positive anime "1girl, best quality, very aesthetic"
+
+# 添加负面预设
+python nai_cli.py --add-preset-negative default "lowres, bad anatomy, blurry"
+
+# 单次生成时使用预设（替代命令行提示词）
+python nai_cli.py --preset-positive anime --preset-negative default -o out.png
+
+# 交互模式下使用预设：每轮默认使用该预设，可直接回车采用或输入新内容
+python nai_cli.py -i --preset-positive anime --preset-negative default
+```
+
 ## 常用参数
 
 | 参数 | 默认 | 说明 |
@@ -49,5 +70,12 @@ python nai_cli.py --help
 | `-m` / `--model` | nai-diffusion-4-5-curated | 模型 |
 | `-o` / `--output` | output/nai_*.png | 输出路径 |
 | `--no-limit-opus` | - | 不限制免费额度（更耗 Anlas） |
+| `--preset-positive` / `--preset-negative` | - | 使用已保存的正向/负面预设 |
+| `--list-presets` | - | 列出所有预设 |
+| `--add-preset-positive` / `--add-preset-negative` | - | 添加正向/负面预设 |
 
-生成逻辑参考自 [ComfyUI_NAIDGenerator](study/ComfyUI_NAIDGenerator)，仅调用 NovelAI 在线 API，不包含本地模型。
+生成逻辑参考自 [ComfyUI_NAIDGenerator](https://github.com/bedovyy/ComfyUI_NAIDGenerator)，仅调用 NovelAI 在线 API，不包含本地模型。
+
+## 许可证
+
+[MIT License](LICENSE)
