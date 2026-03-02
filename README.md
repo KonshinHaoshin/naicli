@@ -68,7 +68,7 @@ python nai_cli.py -i --preset-positive cute --preset-negative safe
 | `-H` / `--height` | 1216 | 高度 |
 | `-s` / `--steps` | 28 | 步数 |
 | `-c` / `--cfg` | 5.0 | CFG |
-| `--seed` | 0 | 种子（0 为随机） |
+| `--seed` | -1 | 种子；-1为本地生成一个随机数 |
 | `-i` / `--interactive` | - | 交互模式，循环输入提示词 |
 | `-m` / `--model` | nai-diffusion-4-5-curated | 模型 |
 | `-o` / `--output` | output/nai_*.png | 输出路径 |
@@ -78,6 +78,23 @@ python nai_cli.py -i --preset-positive cute --preset-negative safe
 | `--add-preset-positive` / `--add-preset-negative` | - | 添加正向/负面预设 |
 
 生成逻辑参考自 [ComfyUI_NAIDGenerator](https://github.com/bedovyy/ComfyUI_NAIDGenerator)，仅调用 NovelAI 在线 API，不包含本地模型。
+
+## 为什么复制到网站上跑出来不一样？
+
+NAI 图片里自带的「生成信息」通常主要是**提示词**（正/负），网站粘贴时往往只用到这段文字，**不会**自动带上：
+
+- **Seed（种子）**：网站默认会重新随机一个 seed，所以同一段提示词会得到不同图。
+- **Steps / CFG / Sampler / Scheduler** 等：网站有各自的默认值，和 CLI 可能不同。
+
+所以「复制粘贴到网站上」≠「同一套参数再跑一遍」，结果不一样是正常的。
+
+**想在网站上复现 CLI 出的图：**
+
+1. 生成后看终端里打印的 **本次 seed: xxxxx**，记下这个数。
+2. 在网站上填**同样的**正向/负向提示词。
+3. 在网站里把 **Seed** 设成上面那个数，并把 **Steps、CFG、Sampler** 等尽量改成和 CLI 一致（默认是 steps=28, cfg=5, sampler=k_euler 等）。
+
+这样同一 prompt + 同一 seed + 同一参数，两边才会出同一张图。
 
 ## 许可证
 

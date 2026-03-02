@@ -1,9 +1,10 @@
-# NAI API 
+# NAI API
 from hashlib import blake2b
 import base64
 import io
-import zipfile
 import os
+import random
+import zipfile
 
 try:
     import argon2
@@ -96,7 +97,9 @@ def build_txt2img_params(
     limit_opus_free: bool = True,
     model: str = "nai-diffusion-4-5-curated",
 ) -> dict:
-    """构建 NAI /ai/generate-image 的 parameters（txt2img）。"""
+    """构建 NAI /ai/generate-image 的 parameters（txt2img）。seed=-1 表示本地生成一个随机数。"""
+    if seed == -1:
+        seed = random.randint(0, 2**32 - 1)
     width, height = calculate_resolution(width * height, (width, height))
     params = {
         "params_version": 1,
@@ -204,8 +207,8 @@ def generate_txt2img(
     model: str = "nai-diffusion-4-5-curated",
     timeout: int = 120,
     retry: int = 3,
-) -> bytes:
-    """文生图：返回 PNG 图片二进制（从 API 返回的 ZIP 中解出）。"""
+) -> tuple[bytes, int]:
+    """文生图：返回 (PNG 图片二进制, 实际使用的 seed)。"""
     params = build_txt2img_params(
         positive=positive,
         negative=negative,
@@ -227,4 +230,5 @@ def generate_txt2img(
     zipped = post_generate_image(access_token, positive, model, "generate", params, timeout, retry)
     with zipfile.ZipFile(io.BytesIO(zipped)) as zf:
         name = zf.infolist()[0].filename
-        return zf.read(name)
+        png_bytes = zf.read(name)
+    return png_bytes, params["seed"]

@@ -86,9 +86,9 @@ def main():
     parser.add_argument(
         "--seed",
         type=int,
-        default=0,
+        default=-1,
         metavar="INT",
-        help="随机种子（0 表示由服务端随机）",
+        help="随机种子；-1 表示真随机（每次随机），0 及其他为固定种子",
     )
     parser.add_argument(
         "--sampler",
@@ -291,7 +291,7 @@ def main():
         else:
             output_path.parent.mkdir(parents=True, exist_ok=True)
         neg = (negative if negative is not None else args.negative)
-        png_bytes = generate_txt2img(
+        png_bytes, seed_used = generate_txt2img(
             access_token=token,
             positive=positive,
             negative=neg,
@@ -313,7 +313,7 @@ def main():
             retry=args.retry,
         )
         output_path.write_bytes(png_bytes)
-        return output_path
+        return output_path, seed_used
 
     # 交互模式
     if args.interactive:
@@ -353,9 +353,10 @@ def main():
             if not args.quiet:
                 print(f"[NAI CLI] 生成中...")
             try:
-                out = run_one(token, positive, negative=negative)
+                out, seed_used = run_one(token, positive, negative=negative)
                 if not args.quiet:
                     print(f"[NAI CLI] 已保存: {out.absolute()}")
+                    print(f"[NAI CLI] 本次 seed: {seed_used} ")
             except Exception as e:
                 print(f"[NAI CLI] 生成失败: {e}", file=sys.stderr)
         if not args.quiet:
@@ -384,12 +385,13 @@ def main():
     if not args.quiet:
         print(f"[NAI CLI] 生成中: {args.model} {args.width}x{args.height} steps={args.steps} ...")
     try:
-        out = run_one(token, positive, args.output, negative=negative_for_run)
+        out, seed_used = run_one(token, positive, args.output, negative=negative_for_run)
     except Exception as e:
         print(f"[NAI CLI] 生成失败: {e}", file=sys.stderr)
         sys.exit(1)
     if not args.quiet:
         print(f"[NAI CLI] 已保存: {out.absolute()}")
+        print(f"[NAI CLI] 本次 seed: {seed_used} ")
 
 
 if __name__ == "__main__":
